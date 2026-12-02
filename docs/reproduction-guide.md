@@ -23,6 +23,12 @@
 
 家庭端通过支持受限反向转发的传输工具主动建立回程。给回程分配独立身份，把权限限制为指定的监听和目标。中转端可用 systemd socket activation 与 `systemd-socket-proxyd` 将收到的 TCP 字节送入唯一的家庭回程。家庭端用 launchd 维护连接并在失败后重试。授予中转的职责止于传输字节，客户端的 Trojan 凭据和 TLS 服务私钥保存在相应端点。
 
+## 开机启动与进程恢复
+
+- 在 Mac 的系统 launchd 中注册出口、回连、订阅和统计。以持有配置的普通用户权限执行各任务，用 `RunAtLoad` 启动，用 `KeepAlive` 恢复常驻进程，并设定重试间隔。证书同步成功后沿用常规轮询间隔，失败时较早重试，以覆盖开机后网络尚未就绪的情况。迁移已有 LaunchAgent 时先停用同一任务的旧注册，防止两个进程争用监听地址。FileVault 启用时，普通开机仍需先解锁启动磁盘。[Apple 的 LaunchAgent 与 LaunchDaemon 说明](https://developer.apple.com/documentation/servicemanagement) · [Apple 的 FileVault 管理说明](https://support.apple.com/guide/security-pdf/managing-filevault-sec8447f5049/web)
+- 中转的 systemd socket 应在开机时加载，由 socket 按需拉起转发进程。续期任务应在网络和挑战服务就绪后运行。独立出口的代理服务应随系统启动，显式依赖其出站限制，并在进程退出时按配置恢复。
+- 用 `launchctl print system/服务标签` 和 `systemctl is-enabled` 检查开机注册，再检查活动状态。确认线路空闲后，可只结束本方案的回连进程，核对系统是否自动产生新进程，再用两次小型 HTTPS 请求对照 VPN 和家庭直连的公网出口。进程恢复与整机启动分别验收，后者应在维护窗口完成。
+
 检查中转在家庭端离线时的行为。TCP 监听可能继续接受连接，但完整 TLS 握手和后续业务应失败。若中转还兼作普通网站或域名验证入口，应单独检查既有业务；不要让通用 HTTP 处理器在家庭回程失效时接管业务代理。轻量时间探针可复用同一 TLS 入口和回程，使延迟覆盖真正关心的两段网络。
 
 ## 第三步　分别交付两个客户端
